@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tạo Packing List theo Destination – Arena B'Lao</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="pkl-core.js"></script>
+<style>
+  :root { --ink:#1d2433; --muted:#5f6b7d; --line:#dfe3ea; --bg:#f5f6f8; --card:#fff; --acc:#0f5fa8; --ok:#1d7a46; --warn:#a15c00; --err:#b3261e; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:#12263f; color:#fff; padding:22px 28px; }
+  header h1 { margin:0; font-size:21px; font-weight:600; }
+  header p { margin:4px 0 0; color:#b9c6d8; font-size:13.5px; }
+  main { max-width:1180px; margin:0 auto; padding:22px 20px 60px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin-bottom:16px; }
+  .card h2 { font-size:15px; margin:0 0 12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); font-weight:600; }
+  #drop { border:2px dashed #b8c2d1; border-radius:10px; padding:30px; text-align:center; cursor:pointer; transition:.15s; background:#fafbfc; }
+  #drop.hover { border-color:var(--acc); background:#eef5fc; }
+  #drop b { color:var(--acc); }
+  #fname { margin-top:8px; font-weight:600; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:12px 18px; }
+  label { display:block; font-size:13px; color:var(--muted); margin-bottom:3px; }
+  input[type=text], input[type=number] { width:100%; padding:7px 9px; border:1px solid #c9d0db; border-radius:6px; font:inherit; }
+  .rules { max-width:460px; display:grid; grid-template-columns:auto 90px auto 130px; gap:6px 8px; align-items:center; font-size:14px; }
+  .rules input { padding:5px 7px; }
+  button { font:inherit; padding:9px 18px; border-radius:7px; border:1px solid var(--acc); background:var(--acc); color:#fff; cursor:pointer; font-weight:600; }
+  button.sec { background:#fff; color:var(--acc); }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  #status { font-size:14px; color:var(--muted); }
+  #status.err { color:var(--err); font-weight:600; }
+  table { border-collapse:collapse; width:100%; font-size:14px; }
+  th, td { border-bottom:1px solid var(--line); padding:7px 8px; text-align:left; vertical-align:top; }
+  th { background:#f0f2f5; font-weight:600; font-size:13px; }
+  td.n, th.n { text-align:right; font-variant-numeric:tabular-nums; }
+  .tag { display:inline-block; font-size:11.5px; padding:1px 7px; border-radius:10px; background:#e7eef7; color:var(--acc); font-weight:600; }
+  .tag.new { background:#e4f3ea; color:var(--ok); }
+  .tag.sp { background:#fdf0dc; color:var(--warn); }
+  .warn { color:var(--warn); font-size:13px; }
+  details summary { cursor:pointer; color:var(--acc); font-size:13px; }
+  .sub { margin:6px 0 4px; font-size:13px; }
+  .sub td, .sub th { padding:4px 6px; }
+  .totals { display:flex; gap:26px; flex-wrap:wrap; margin-bottom:12px; }
+  .totals div b { display:block; font-size:22px; }
+  .totals div span { font-size:12.5px; color:var(--muted); }
+  ul.rulesdoc { margin:0; padding-left:18px; color:var(--muted); font-size:13.5px; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Tạo Packing List theo Destination</h1>
+  <p>Đọc sheet DHCT → tạo PKL theo mẫu "PKL MẪU" vào từng sheet Destination. File được xử lý ngay trong trình duyệt, không gửi lên máy chủ nào.</p>
+</header>
+<main>
+  <section class="card">
+    <h2>1. Chọn file gút hàng (.xlsx)</h2>
+    <div id="drop">Kéo thả file vào đây hoặc <b>bấm để chọn file</b><div id="fname"></div></div>
+    <input type="file" id="file" accept=".xlsx,.xlsm" class="hidden">
+  </section>
+
+  <section class="card">
+    <h2>2. Thiết lập</h2>
+    <div class="grid">
+      <div><label>Sheet đơn hàng chi tiết</label><input type="text" id="dhct" value="DHCT"></div>
+      <div><label>Tối đa pcs / thùng (thường)</label><input type="number" id="cap" value="80" min="1"></div>
+      <div><label>Tiêu đề PKL (để trống = lấy theo PKL MẪU)</label><input type="text" id="title" placeholder="VD: PACKING LIST SS27-OW05"></div>
+    </div>
+    <div style="margin-top:14px">
+      <label>Kích thùng theo số lượng trong thùng (sau khi tách thùng)</label>
+      <div class="rules">
+        <span>≤</span><input type="number" id="r1" value="10"><span>pcs → thùng</span><input type="text" id="c1" value="40*30*10">
+        <span>≤</span><input type="number" id="r2" value="40"><span>pcs → thùng</span><input type="text" id="c2" value="40*30*20">
+        <span>≤</span><input type="number" id="r3" value="80"><span>pcs → thùng</span><input type="text" id="c3" value="60*40*20">
+      </div>
+    </div>
+    <details style="margin-top:14px"><summary>Quy tắc xử lý</summary>
+      <ul class="rulesdoc">
+        <li>Mỗi PO + mã hàng + màu là 1 PKL riêng; gom theo cột Destination, sheet đặt tên theo Destination (viết hoa). Sheet chưa có sẽ được tạo mới theo PKL MẪU.</li>
+        <li>PO-mã-màu đã có PKL trong sheet Destination tương ứng → giữ nguyên, không làm lại. PKL mới nối tiếp sau PKL cuối cùng, số thùng (CTN From/To) chạy tiếp.</li>
+        <li>Size có số lượng vượt mức tối đa → tách thùng đầy (mỗi thùng tối đa 80 pcs). Số lẻ của các size được gom chung thùng (xếp theo thứ tự size, thùng nào còn chỗ thì bỏ vào).</li>
+        <li>Kích thùng chọn theo tổng số lượng trong thùng theo bảng trên.</li>
+        <li>PO-mã-màu có trong sheet "TT đặc biệt": số pcs/thùng lấy theo cột Qty in outer box, kích thùng theo Length × Width × Height (mm → cm); nếu kích thước để 0 thì chọn thùng theo bảng trên.</li>
+        <li>Các khối PKL mẫu còn trống ở cuối sheet Destination sẽ được thay bằng PKL mới.</li>
+      </ul>
+    </details>
+  </section>
+
+  <section class="card">
+    <div class="actions">
+      <button id="run" disabled>Xử lý file</button>
+      <button id="dl" class="sec" disabled>Tải file kết quả</button>
+      <span id="status"></span>
+    </div>
+  </section>
+
+  <section class="card hidden" id="result">
+    <h2>3. Kết quả</h2>
+    <div class="totals" id="totals"></div>
+    <div id="badDest" class="warn"></div>
+    <table id="tbl">
+      <thead><tr><th>Destination</th><th>Sheet</th><th class="n">PKL thêm mới</th><th class="n">Đã có (giữ nguyên)</th><th class="n">Số thùng</th><th class="n">Số lượng</th><th>Chi tiết</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+</main>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  let fileBuf = null, fileName = '', outBlob = null;
+  const drop = $('drop'), inp = $('file');
+  drop.onclick = () => inp.click();
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add('hover'); };
+  drop.ondragleave = () => drop.classList.remove('hover');
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove('hover'); if (e.dataTransfer.files[0]) pick(e.dataTransfer.files[0]); };
+  inp.onchange = () => { if (inp.files[0]) pick(inp.files[0]); };
+  function pick(f) {
+    fileName = f.name; $('fname').textContent = f.name + ' (' + (f.size / 1048576).toFixed(1) + ' MB)';
+    const r = new FileReader(); r.onload = () => { fileBuf = r.result; $('run').disabled = false; $('dl').disabled = true; status(''); }; r.readAsArrayBuffer(f);
+  }
+  function status(t, err) { const s = $('status'); s.textContent = t; s.className = err ? 'err' : ''; }
+  const fmt = n => Number(n).toLocaleString('vi-VN');
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  $('run').onclick = async () => {
+    if (!fileBuf) return;
+    $('run').disabled = true; $('dl').disabled = true; status('Đang xử lý…');
+    try {
+      const zip = await JSZip.loadAsync(fileBuf.slice(0));
+      const rules = [1, 2, 3].map(i => ({ max: +$('r' + i).value, carton: $('c' + i).value.trim() })).filter(r => r.max > 0 && r.carton).sort((a, b) => a.max - b.max);
+      const res = await PKL.process(zip, { dhctSheet: $('dhct').value.trim() || 'DHCT', cap: +$('cap').value || 80, cartonRules: rules, title: $('title').value.trim() || null });
+      render(res);
+      const added = res.summary.reduce((a, s) => a + s.added.length, 0);
+      if (added) {
+        outBlob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 }, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        $('dl').disabled = false; status('Xong. Đã thêm ' + added + ' PKL.');
+      } else status('Không có PO-mã-màu nào mới cần làm PKL – tất cả đã có sẵn.');
+    } catch (e) { console.error(e); status('Lỗi: ' + e.message, true); }
+    $('run').disabled = false;
+  };
+  $('dl').onclick = () => {
+    if (!outBlob) return;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(outBlob);
+    a.download = fileName.replace(/\.(xlsx|xlsm)$/i, '') + '_PKL.xlsx'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
+
+  function render(res) {
+    $('result').classList.remove('hidden');
+    const s = res.summary;
+    const pk = s.reduce((a, x) => a + x.added.length, 0), bx = s.reduce((a, x) => a + x.boxes, 0), q = s.reduce((a, x) => a + x.qty, 0);
+    const ns = s.filter(x => x.isNew && x.added.length).length;
+    $('totals').innerHTML = `<div><b>${fmt(res.dhctLines)}</b><span>dòng DHCT</span></div><div><b>${fmt(pk)}</b><span>PKL thêm mới</span></div><div><b>${fmt(bx)}</b><span>thùng</span></div><div><b>${fmt(q)}</b><span>pcs</span></div><div><b>${ns}</b><span>sheet mới tạo</span></div>`;
+    const bad = res.badDest || [];
+    $('badDest').innerHTML = bad.length ? `⚠ ${bad.length} dòng DHCT có Destination trống/lỗi (#N/A, (blank)) – bỏ qua, tổng ${fmt(bad.reduce((a, b) => a + b.qty, 0))} pcs (dòng ${bad.slice(0, 15).map(b => b.row).join(', ')}${bad.length > 15 ? '…' : ''}).` : '';
+    const tb = $('tbl').querySelector('tbody'); tb.innerHTML = '';
+    for (const x of s) {
+      const det = x.added.length ? `<details><summary>${x.added.length} PKL</summary><table class="sub"><tr><th>Dòng</th><th>PO</th><th>Mã</th><th>Màu</th><th class="n">Size</th><th class="n">Thùng</th><th class="n">SL</th><th></th></tr>${x.added.map(a => `<tr><td>${a.row}</td><td>${esc(a.po)}</td><td>${esc(a.style)}</td><td>${esc(a.color)} ${esc(a.desc)}</td><td class="n">${a.sizes}</td><td class="n">${a.boxes}</td><td class="n">${fmt(a.qty)}</td><td>${a.special ? `<span class="tag sp" title="${esc(a.note)}">Đặc biệt</span>` : ''}</td></tr>`).join('')}</table></details>` : '';
+      const w = (x.warnings || []).map(t => `<div class="warn">⚠ ${esc(t)}</div>`).join('');
+      tb.insertAdjacentHTML('beforeend', `<tr><td>${esc(x.dest)}</td><td>${esc(x.sheet)} ${x.isNew && x.added.length ? '<span class="tag new">Mới</span>' : ''}</td><td class="n">${x.added.length}</td><td class="n">${x.skipped.length}</td><td class="n">${fmt(x.boxes)}</td><td class="n">${fmt(x.qty)}</td><td>${det}${w}</td></tr>`);
+    }
+  }
+})();
+</script>
+</body>
+</html>
